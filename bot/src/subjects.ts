@@ -3,27 +3,14 @@
 import { Bot, type Context } from 'grammy';
 import { pool } from './db.js';
 import { askGender } from './gender.js';
+import { MAX_SUBJECTS, MAX_SUBJECT_LENGTH, parseTutorSubjects } from '../../shared/rules/tutor-registration.js';
 
-export const MAX_SUBJECTS = 12;
-export const MAX_SUBJECT_LENGTH = 60;
+export { MAX_SUBJECTS, MAX_SUBJECT_LENGTH, parseTutorSubjects };
+
 const SESSION_TTL_MS = 15 * 60 * 1000;
 
 type SubjectSession = { startedAt: number };
 const subjectSessions = new Map<number, SubjectSession>();
-
-export function parseTutorSubjects(input: string): string[] {
-    const values = input
-        .split(/[,;\n]/)
-        .map((value) => value.trim().replace(/\s+/g, ' '))
-        .filter(Boolean);
-
-    const unique = new Map<string, string>();
-    for (const value of values) {
-        const key = value.toLocaleLowerCase();
-        if (!unique.has(key)) unique.set(key, value);
-    }
-    return [...unique.values()];
-}
 
 export async function askSubjects(ctx: Context): Promise<void> {
     const { rows } = await pool.query<{ subjects: string[] }>(
