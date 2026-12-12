@@ -53,7 +53,7 @@ export type CardOffer = {
     salaryUnit: 'MONTH' | 'HOUR';
     salaryAmountEtb: number;
     monthlySalaryEtb: number;
-    preferredTutorGender: 'MALE' | 'FEMALE' | null;
+    preferredTutorGender: 'MALE' | 'FEMALE' | 'ANY' | null;
     requirements: string | null;
     postTemplate: string | null;
     agencyUsername: string;
