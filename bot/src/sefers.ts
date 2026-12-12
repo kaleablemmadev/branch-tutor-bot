@@ -407,6 +407,14 @@ export function registerSeferHandlers(bot: Bot) {
         await ctx.answerCallbackQuery();
         const s = rows[0];
         if (!s) return ctx.editMessageText('This proposal was already reviewed.');
+        // An approved sefer is attached to the tutor who proposed it, if they still teach in that sub-city.
+        if (status === 'APPROVED' && s.proposedByTelegramId) {
+            await pool.query(
+                `UPDATE "TelegramSubscriber" SET "seferId" = $2
+                 WHERE "telegramId" = $1::bigint AND "subCity" = $3`,
+                [s.proposedByTelegramId, s.id, s.subCity]
+            );
+        }
         await tellProposer(
             ctx.api,
             s.proposedByTelegramId,
