@@ -1,5 +1,5 @@
 // src/apply.ts
-// Buttons under offer alerts: "I applied", plus reasons a tutor did not apply ("Too far", "Not enough salary").
+// Buttons under offer alerts: "I applied" and "Too far". Old "Not enough salary" answers are still accepted.
 // Counts are shown to the agency and admin.
 
 import { Bot, InlineKeyboard } from 'grammy';
@@ -16,8 +16,7 @@ export function applyKeyboard(offerId: string): InlineKeyboard {
     return new InlineKeyboard()
         .text('I applied', `${APPLY_PREFIX}${offerId}`)
         .row()
-        .text('Too far', `${RESPONSE_PREFIX}far:${offerId}`)
-        .text('Not enough salary', `${RESPONSE_PREFIX}pay:${offerId}`);
+        .text('Too far', `${RESPONSE_PREFIX}far:${offerId}`);
 }
 
 // Number of tutors who have tapped "I applied" for an offer.
@@ -88,8 +87,7 @@ export function registerApplyHandlers(bot: Bot) {
                     reply_markup: new InlineKeyboard()
                         .text('✅ Applied', `${APPLY_PREFIX}${offerId}`)
                         .row()
-                        .text('Too far', `${RESPONSE_PREFIX}far:${offerId}`)
-                        .text('Not enough salary', `${RESPONSE_PREFIX}pay:${offerId}`),
+                        .text('Too far', `${RESPONSE_PREFIX}far:${offerId}`),
                 });
             } catch (err) {
                 // Message too old or already changed. The application is still recorded.
