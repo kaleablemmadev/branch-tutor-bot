@@ -36,7 +36,7 @@ import {
 } from './card.js';
 
 type Unit = 'MONTH' | 'HOUR';
-type Gender = 'MALE' | 'FEMALE' | null;
+type Gender = 'MALE' | 'FEMALE' | 'ANY';
 
 type Draft = {
     id: string;
@@ -200,7 +200,7 @@ function offerLines(d: Draft): string[] {
         salaryUnit: d.unit ?? 'MONTH',
         salaryAmountEtb: d.amount ?? 0,
         monthlySalaryEtb: monthlyOf(d),
-        preferredTutorGender: d.gender ?? null,
+        preferredTutorGender: d.gender ?? 'ANY',
         requirements: d.requirements ?? null,
         postTemplate: d.postTemplate,
         agencyUsername: d.adminMode ? (d.contact ?? '') : d.orgUsername,
@@ -221,7 +221,7 @@ function templateFieldsOf(d: Draft): TemplateFields {
         unit: d.unit ?? 'MONTH',
         amount: d.amount ?? 0,
         sessionHours: d.sessionHours ?? 0,
-        gender: d.gender ?? null,
+        gender: d.gender ?? 'ANY',
         requirements: d.requirements ?? null,
         contact: d.contact ?? '',
     };
@@ -450,7 +450,7 @@ async function saveOfferEdit(api: Api, d: Draft): Promise<boolean> {
             d.amount,
             d.sessionHours,
             d.sessionsPerWeek,
-            d.gender ?? null,
+            d.gender ?? 'ANY',
             d.requirements ?? null,
             d.seferId ?? null,
             d.locationId ?? null,
@@ -663,7 +663,7 @@ export function registerAgencyHandlers(bot: Bot) {
             d.unit = value as Unit;
             d.step = 'amount';
         } else if (field === 'gen') {
-            d.gender = value === 'ANY' ? null : (value as 'MALE' | 'FEMALE');
+            d.gender = value as Gender;
             d.step = 'requirements';
         }
 
@@ -817,7 +817,7 @@ export function registerAgencyHandlers(bot: Bot) {
                     d.amount,
                     d.sessionHours,
                     d.sessionsPerWeek,
-                    d.gender ?? null,
+                    d.gender ?? 'ANY',
                     d.requirements ?? null,
                     d.seferId ?? null,
                     d.locationId ?? null,
@@ -884,7 +884,7 @@ export function registerAgencyHandlers(bot: Bot) {
             unit: row.salaryUnit as Unit,
             amount: row.salaryAmountEtb ?? undefined,
             sessionHours: row.sessionHours == null ? undefined : Number(row.sessionHours),
-            gender: (row.preferredTutorGender ?? null) as Gender,
+            gender: (row.preferredTutorGender ?? 'ANY') as Gender,
             requirements: row.requirements ?? null,
             seferId: row.seferId ?? null,
         };

@@ -15,7 +15,7 @@ export type QuickFields = {
     unit: 'MONTH' | 'HOUR' | null;
     amount: number | null;
     sessionHours: number | null;
-    gender: 'MALE' | 'FEMALE' | null;
+    gender: 'MALE' | 'FEMALE' | 'ANY' | null;
     requirements: string | null;
 };
 
@@ -31,7 +31,7 @@ Return only JSON with these keys:
 - unit: "MONTH" if the pay is per month, "HOUR" if per hour, or null.
 - amount: the pay in birr as a number, or null.
 - sessionHours: hours per session as a number in quarter hours between 1 and 8 (1.5 for one and a half hours), or null.
-- gender: "MALE" or "FEMALE" if the tutor's gender is required, otherwise null.
+- gender: "MALE", "FEMALE", or "ANY" if the offer explicitly says no gender preference; null only if it is not stated.
 - requirements: any other short requirement, or null.
 Rules: use null when the text does not say. Never guess. Never include phone numbers, usernames or links.`;
 
@@ -70,7 +70,7 @@ export async function extractQuickFields(text: string, userKey: string): Promise
     const hours = Number(raw.sessionHours);
     const sessionHours = Number.isFinite(hours) && hours >= 1 && hours <= 8 && Math.round(hours * 4) === hours * 4 ? hours : null;
 
-    const gender = raw.gender === 'MALE' || raw.gender === 'FEMALE' ? raw.gender : null;
+    const gender = raw.gender === 'MALE' || raw.gender === 'FEMALE' || raw.gender === 'ANY' ? raw.gender : null;
 
     const fields: QuickFields = {
         grades,
@@ -89,7 +89,7 @@ export async function extractQuickFields(text: string, userKey: string): Promise
 }
 
 // The first required field that is still empty, in the order the form asks for them.
-export function firstMissing(f: QuickFields): 'grades' | 'subjects' | 'area' | 'location' | 'sessions' | 'unit' | 'amount' | 'hours' | null {
+export function firstMissing(f: QuickFields): 'grades' | 'subjects' | 'area' | 'location' | 'sessions' | 'unit' | 'amount' | 'hours' | 'gender' | null {
     if (f.grades.length === 0) return 'grades';
     if (f.subjects.length === 0) return 'subjects';
     if (!f.subCity) return 'area';
@@ -97,5 +97,6 @@ export function firstMissing(f: QuickFields): 'grades' | 'subjects' | 'area' | '
     if (!f.sessionsPerWeek) return 'sessions';
     if (!f.unit || !f.amount) return 'unit';
     if (!f.sessionHours) return 'hours';
+    if (!f.gender) return 'gender';
     return null;
 }
