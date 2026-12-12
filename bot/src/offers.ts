@@ -35,12 +35,22 @@ export async function findMatchingOffers(telegramId: number | string): Promise<O
           AND t."gradeLevels" <@ $2::text[]
           AND ($3::int IS NULL OR t."monthlySalaryEtb" >= $3::int)
           AND (t."preferredTutorGender" IS NULL OR t."preferredTutorGender" = 'ANY' OR t."preferredTutorGender" = $4::text)
+          AND o.status IN ('ACTIVE', 'TRIAL')
+          -- Sefers the tutor marked "Too far" never show again, in the digest or "Show offers".
+          AND NOT EXISTS (
+            SELECT 1 FROM "SeferExclusion" x
+            JOIN "TelegramSubscriber" ts ON ts.id = x."subscriberId"
+            WHERE ts."telegramId" = $5::bigint
+              AND x."seferId" = t."seferId"
+              AND x.kind = 'TOO_FAR'
+          )
         ORDER BY t."postedAt" DESC
     `, [
         areasNear(tutor.subCity),
         tutor.grades ?? [],
         tutor.minSalaryEtb,
         tutor.gender,
+        Number(telegramId),
     ]);
 
     return rows;
