@@ -2,8 +2,9 @@
 // Sends the business owner a structured card for each new application (from the bot or the app),
 // with Accept and Reject. Accept reveals both phone numbers. Reject tells the tutor.
 
-import { Bot, InlineKeyboard } from 'grammy';
+import { Bot, InlineKeyboard, InputFile } from 'grammy';
 import { pool } from './db.js';
+import { readPrivateDocument } from './documents-blob.js';
 
 const DECIDE_PREFIX = 'appdec:';
 
@@ -19,6 +20,7 @@ type PendingRow = {
     tutorGender: string | null;
     seferName: string | null;
     documents: string[];
+    files: { kind: string; path: string; mime: string | null }[];
     appliedAt: Date;
 };
 
@@ -67,6 +69,8 @@ export async function sendOwnerApplicationCards(bot: Bot): Promise<void> {
                sf.name AS "seferName",
                COALESCE((SELECT array_agg(d.kind ORDER BY d.kind) FROM "TutorDocument" d
                          WHERE d."subscriberId" = s.id AND d."deletedAt" IS NULL), '{}') AS documents,
+               COALESCE((SELECT json_agg(json_build_object('kind', d.kind, 'path', d."blobPath", 'mime', d."mimeType"))
+                         FROM "TutorDocument" d WHERE d."subscriberId" = s.id AND d."deletedAt" IS NULL), '[]') AS files,
                a."appliedAt"
         FROM "OfferApplication" a
         JOIN "TelegramSubscriber" s ON s.id = a."subscriberId"
@@ -84,6 +88,14 @@ export async function sendOwnerApplicationCards(bot: Bot): Promise<void> {
             await bot.api.sendMessage(r.ownerTelegramId, cardText(r), {
                 reply_markup: decideKeyboard(r.offerId, r.tutorTelegramId),
             });
+            // Attach the tutor's documents as files, in a fixed order, so the owner can check them.
+            for (const f of [...r.files].sort((a, b) => a.kind.localeCompare(b.kind))) {
+                const data = await readPrivateDocument(f.path);
+                if (!data) continue;
+                const name = `${DOCUMENT_LABELS[f.kind] ?? f.kind}`.replace(/[^\w ()-]/g, '') + (f.mime === 'image/png' ? '.png' : f.mime === 'image/webp' ? '.webp' : '.jpg');
+                await bot.api.sendDocument(r.ownerTelegramId, new InputFile(data, name), { caption: `${r.tutorName}: ${DOCUMENT_LABELS[f.kind] ?? f.kind}` })
+                    .catch((err) => console.error(`Could not attach ${f.kind} for offer ${r.offerId}:`, err));
+            }
             await pool.query(
                 `UPDATE "OfferApplication" SET "ownerNotifiedAt" = now()
                  WHERE "offerId" = $1 AND "subscriberId" = (SELECT id FROM "TelegramSubscriber" WHERE "telegramId" = $2)`,
