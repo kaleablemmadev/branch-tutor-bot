@@ -29,6 +29,7 @@ import { registerSearchHandlers } from './search.js';
 import { registerGenderSettingsHandlers } from './gender-settings.js';
 import { registerRepostHandlers, startRepostScheduler } from './reposts.js';
 import { registerApplyHandlers } from './apply.js';
+import { registerApplicationDecisionHandlers, sendOwnerApplicationCards } from './applications.js';
 import { registerPlaceReviewHandlers } from './place-review.js';
 import { registerBroadcastHandlers } from './broadcast.js';
 import { registerTrialHandlers } from './trial.js';
@@ -141,6 +142,7 @@ registerParentHandlers(bot);
 registerSettingsHandlers(bot);
 registerRepostHandlers(bot);
 registerApplyHandlers(bot);
+registerApplicationDecisionHandlers(bot);
 registerPlaceReviewHandlers(bot);
 registerBroadcastHandlers(bot);
 registerTrialHandlers(bot);
@@ -188,6 +190,7 @@ if (processRole !== 'webhook') {
         checking = true;
         try {
             await sendPendingAlerts(bot);
+            await sendOwnerApplicationCards(bot);
             await sendOfferReports(bot);
         } catch (err) {
             console.error('Alert check failed:', err);
