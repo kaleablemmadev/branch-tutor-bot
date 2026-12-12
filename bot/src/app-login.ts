@@ -62,6 +62,10 @@ export function registerAppLoginHandlers(bot: Bot) {
 
         await ctx.answerCallbackQuery({ text: 'Signed in.' });
         await ctx.editMessageText('You are signed in. Return to the Branch Tutor app.');
+        // Tells the user what this chat is for, so alerts from the app registration are not a surprise.
+        await ctx.reply(
+            'Your Branch Tutor alerts and updates come to this chat. Send /menu to see your options.'
+        );
     });
 
     bot.callbackQuery('applogin:no', async (ctx) => {
