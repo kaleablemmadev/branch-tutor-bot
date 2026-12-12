@@ -17,7 +17,7 @@ export type TemplateFields = {
     unit: 'MONTH' | 'HOUR';
     amount: number;
     sessionHours: number;
-    gender: 'MALE' | 'FEMALE' | null;
+    gender: 'MALE' | 'FEMALE' | 'ANY';
     requirements: string | null;
     contact: string;
 };
