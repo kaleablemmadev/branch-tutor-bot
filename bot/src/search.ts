@@ -190,8 +190,14 @@ export function registerSearchHandlers(bot: Bot) {
               AND (cardinality($1::text[]) = 0 OR t."gradeLevels" && $1::text[])
               AND (cardinality($2::text[]) = 0 OR t."subCity" = ANY($2::text[]))
               AND ($3::text IS NULL OR t."preferredTutorGender" IS NULL OR t."preferredTutorGender" = $3::text)
+              -- Never show a tutor an offer that asks for the other gender, whatever the filter says.
+              AND (
+                t."preferredTutorGender" IS NULL
+                OR t."preferredTutorGender" = 'ANY'
+                OR t."preferredTutorGender" = (SELECT gender FROM "TelegramSubscriber" WHERE "telegramId" = $4)
+              )
             ORDER BY t."postedAt" DESC
-        `, [f.grades, f.areas, f.gender]);
+        `, [f.grades, f.areas, f.gender, ctx.from.id]);
 
         const results = rows;
 
