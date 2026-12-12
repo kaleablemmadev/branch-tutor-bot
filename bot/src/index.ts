@@ -38,6 +38,7 @@ import { startAdminSummary, registerSummaryCommand } from './admin-summary.js';
 import { UserUpdateCoordinator } from './update-coordinator.js';
 import { registerParentStatusHandlers } from './parent-status.js';
 import { registerSupplyHandlers } from './supply.js';
+import { registerAppLoginHandlers } from './app-login.js';
 
 const token = process.env.TELEGRAM_BOT_TOKEN;
 const publicUrl = process.env.PUBLIC_URL;             // e.g. https://nextdemoz-bot.onrender.com
@@ -121,6 +122,7 @@ registerSubjectHandlers(bot);
 
 bot.on('callback_query:data', (ctx, next) => { console.log('Button pressed:', ctx.callbackQuery.data); return next(); });
 
+registerAppLoginHandlers(bot);
 registerAdminHandlers(bot);
 registerSeferHandlers(bot);
 registerAgencyLifecycle(bot);
