@@ -186,6 +186,7 @@ export function registerSearchHandlers(bot: Bot) {
             FROM "TutoringOffer" t
             JOIN "Organization" o ON o.id = t."organizationId"
             WHERE t.status = 'OPEN'
+              AND o.status IN ('ACTIVE', 'TRIAL')
               AND (cardinality($1::text[]) = 0 OR t."gradeLevels" && $1::text[])
               AND (cardinality($2::text[]) = 0 OR t."subCity" = ANY($2::text[]))
               AND ($3::text IS NULL OR t."preferredTutorGender" IS NULL OR t."preferredTutorGender" = $3::text)
