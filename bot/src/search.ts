@@ -196,6 +196,12 @@ export function registerSearchHandlers(bot: Bot) {
                 OR t."preferredTutorGender" = 'ANY'
                 OR t."preferredTutorGender" = (SELECT gender FROM "TelegramSubscriber" WHERE "telegramId" = $4)
               )
+              -- Sefers the tutor marked "Too far" stay hidden.
+              AND NOT EXISTS (
+                SELECT 1 FROM "SeferExclusion" x
+                JOIN "TelegramSubscriber" ts ON ts.id = x."subscriberId"
+                WHERE ts."telegramId" = $4 AND x."seferId" = t."seferId" AND x.kind = 'TOO_FAR'
+              )
             ORDER BY t."postedAt" DESC
         `, [f.grades, f.areas, f.gender, ctx.from.id]);
 
