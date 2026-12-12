@@ -817,7 +817,7 @@ export function registerAgencyHandlers(bot: Bot) {
                     d.amount,
                     d.sessionHours,
                     d.sessionsPerWeek,
-                    d.gender ?? null,
+                    d.gender ?? 'ANY',
                     d.requirements ?? null,
                     d.seferId ?? null,
                     d.locationId ?? null,
