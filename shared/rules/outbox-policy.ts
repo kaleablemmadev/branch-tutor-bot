@@ -19,6 +19,6 @@ export function retryDelaySeconds(attempts: number, retryAfterSeconds?: number):
 // Rate limits, server errors and a bad or missing token are retried, so messages are not lost to a config mistake.
 export function classifyTelegramError(code: number | undefined): 'PERMANENT' | 'RETRY' {
     if (code === undefined) return 'RETRY';
-    if (code === 401 || code === 429 || code >= 500) return 'RETRY';
+    if (code === 401 || code === 404 || code === 429 || code >= 500) return 'RETRY';
     return 'PERMANENT';
 }
