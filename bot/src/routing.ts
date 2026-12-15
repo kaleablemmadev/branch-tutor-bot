@@ -5,6 +5,7 @@ import type { PoolClient } from 'pg';
 import { pool } from './db.js';
 import { ADMIN_USERNAME } from './admin.js';
 import { notifyParent } from './parent-notifications.js';
+import { notifyParent } from './parent-notifications.js';
 
 const ACCEPT_HOURS = 24;   // agency must accept within this time
 const PAY_DAYS = 3;        // after accepting, agency must pay within this time
@@ -152,6 +153,14 @@ export function registerRoutingHandlers(bot: Bot) {
             return;
         }
 
+        await notifyParent({
+            parentId: rows[0].parentId,
+            category: 'REQUEST_UPDATES',
+            title: 'An agency accepted your request',
+            message: 'An agency accepted your ' + rows[0].gradeLevel + ' request in ' + rows[0].subCity + ' and is arranging payment.',
+            requestId: rows[0].id,
+            sourceKey: 'assignment-accepted:' + rows[0].id,
+        });
         await notifyParent({
             parentId: rows[0].parentId,
             category: 'REQUEST_UPDATES',
