@@ -4,6 +4,7 @@ import { Bot, InlineKeyboard } from 'grammy';
 import type { PoolClient } from 'pg';
 import { pool } from './db.js';
 import { ADMIN_USERNAME } from './admin.js';
+import { notifyParent } from './parent-notifications.js';
 
 const ACCEPT_HOURS = 24;   // agency must accept within this time
 const PAY_DAYS = 3;        // after accepting, agency must pay within this time
@@ -133,15 +134,16 @@ export function registerRoutingHandlers(bot: Bot) {
         const assignmentId = (ctx.match as RegExpMatchArray)[1];
 
         // Only the agency this assignment was sent to can accept, and only within the accept window.
-        const { rows } = await pool.query(
+        const { rows } = await pool.query<{ id: string; parentId: string; gradeLevel: string; subCity: string }>(
             `UPDATE "Assignment" a SET status = 'ACCEPTED', "acceptedAt" = now()
-             FROM "Organization" o
+             FROM "Organization" o, "ParentRequest" r
              WHERE a.id = $1
                AND a.status = 'SENT'
                AND a."sentAt" > now() - make_interval(hours => $3::int)
                AND o.id = a."organizationId"
+               AND r.id = a."requestId"
                AND o."telegramUserId"::text = $2
-             RETURNING a.id`,
+             RETURNING a.id, r."parentId", r."gradeLevel", r."subCity",
             [assignmentId, String(ctx.from.id), ACCEPT_HOURS]
         );
 
@@ -150,6 +152,14 @@ export function registerRoutingHandlers(bot: Bot) {
             return;
         }
 
+        await notifyParent({
+            parentId: rows[0].parentId,
+            category: 'REQUEST_UPDATES',
+            title: 'An agency accepted your request',
+            message: 'An agency accepted your ' + rows[0].gradeLevel + ' request in ' + rows[0].subCity + ' and is arranging payment.',
+            requestId: rows[0].id,
+            sourceKey: 'assignment-accepted:' + rows[0].id,
+        });
         await ctx.answerCallbackQuery({ text: `Accepted. Pay within ${PAY_DAYS} days.` });
         const original = ctx.callbackQuery.message?.text ?? '';
         try {
