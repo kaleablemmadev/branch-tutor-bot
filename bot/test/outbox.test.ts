@@ -67,6 +67,25 @@ describe('drainOutbox', () => {
     );
   });
 
+  it('retries an invalid bot token response instead of discarding the message', async () => {
+    query
+      .mockResolvedValueOnce({
+        rows: [{ id: 'message-4', recipient: '12345', text: 'Retry after token repair.', attempts: 0 }],
+      })
+      .mockResolvedValueOnce({ rowCount: 1 });
+    const sendMessage = vi.fn().mockRejectedValue(
+      Object.assign(new Error('Not Found'), { error_code: 404 }),
+    );
+
+    await drainOutbox({ sendMessage });
+
+    expect(query).toHaveBeenNthCalledWith(
+      2,
+      expect.stringContaining('"nextAttemptAt"'),
+      ['message-4', 1, 'Not Found', 5],
+    );
+  });
+
   it('does not call Telegram when no messages are due', async () => {
     query.mockResolvedValueOnce({ rows: [] });
     const sendMessage = vi.fn();
