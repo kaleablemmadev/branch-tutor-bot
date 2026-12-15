@@ -5,7 +5,6 @@ import type { PoolClient } from 'pg';
 import { pool } from './db.js';
 import { ADMIN_USERNAME } from './admin.js';
 import { notifyParent } from './parent-notifications.js';
-import { notifyParent } from './parent-notifications.js';
 
 const ACCEPT_HOURS = 24;   // agency must accept within this time
 const PAY_DAYS = 3;        // after accepting, agency must pay within this time
