@@ -6,6 +6,7 @@ import { randomInt, randomUUID } from 'node:crypto';
 import { pool } from './db.js';
 import { recordAuditEvent, withTransaction } from './audit.js';
 import { isAdmin, ADMIN_USERNAME } from './admin.js';
+import { validateOfferTemplate } from './card.js';
 
 const ADMIN_TELEGRAM_ID = Number(process.env.ADMIN_TELEGRAM_ID ?? 0);
 const BOT_USERNAME = 'NextTutorBot';
@@ -23,6 +24,7 @@ type Stage =
     | 'CHAT_USERNAME'
     | 'ADD_BOT'
     | 'CODE'
+    | 'SAMPLE'
     | 'PAYMENT_REF';
 
 type Signup = {
@@ -32,7 +34,12 @@ type Signup = {
     destination: Destination | null;
     businessName: string | null;
     ownerUsername: string | null;
+    sampleOffer: string | null;
 };
+
+// Admin approvals waiting for a template, keyed by the admin's Telegram ID.
+const pendingTemplates = new Map<number, { orgId: string; expiresAt: number }>();
+const TEMPLATE_WINDOW_MS = 30 * 60 * 1000;
 
 type ChatRow = {
     kind: Kind;
@@ -75,6 +82,7 @@ const SIGNUP_COLUMNS = [
     'destination',
     'businessName',
     'ownerUsername',
+    'sampleOffer',
 ];
 
 function label(kind: Kind): string {
@@ -113,7 +121,8 @@ async function getSignup(telegramId: number): Promise<Signup | null> {
             step,
             destination,
             "businessName",
-            "ownerUsername"
+            "ownerUsername",
+            "sampleOffer"
          FROM "BusinessSignup"
          WHERE "telegramId" = $1`,
         [telegramId]
@@ -361,6 +370,15 @@ async function finishSignup(
     chats: ChatRow[],
     proof: PaymentProof | null
 ) {
+    // The owner sends one sample offer. The admin uses it to build the business template at approval.
+    if (!s.sampleOffer) {
+        await updateSignup(Number(s.telegramId), { step: 'SAMPLE' });
+        return ctx.reply(
+            'Almost done. Send one sample offer, written the way you want your offers to look. ' +
+            'Include the real details (grades, area, salary, sessions, contact). The admin will use it to set up your template.'
+        );
+    }
+
     const group = chats.find((chat) => chat.kind === 'GROUP');
     const channel = chats.find((chat) => chat.kind === 'CHANNEL');
 
@@ -384,9 +402,10 @@ async function finishSignup(
                 "groupChatId",
                 "channelChatId",
                 "postDestination",
-                status
+                status,
+                "postTemplate"
              )
-             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, 'PENDING_APPROVAL')
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, 'PENDING_APPROVAL', $10)
              ON CONFLICT (id) DO UPDATE SET
                 name = EXCLUDED.name,
                 "telegramUsername" = EXCLUDED."telegramUsername",
@@ -408,6 +427,7 @@ async function finishSignup(
                 group?.chatId ?? null,
                 channel?.chatId ?? null,
                 s.destination,
+                s.sampleOffer,
             ],
         );
         if (!rows[0]?.auditRef) throw new Error('Business account was created without an audit reference.');
@@ -455,7 +475,8 @@ async function finishSignup(
         `Business account: @${s.telegramUsername}\n` +
         `Owner: @${s.ownerUsername}\n` +
         chatLines.join('\n') +
-        paymentMessage,
+        paymentMessage +
+        `\n\nOwner's sample offer:\n${s.sampleOffer}`,
         approvalButtons(orgId)
     );
 
@@ -642,6 +663,32 @@ export function registerSignupHandlers(bot: Bot) {
         adminCallback(async (ctx) => {
             const orgId = (ctx.match as RegExpMatchArray)[1];
 
+            // The admin builds the template from the owner's sample before the business is approved.
+            const { rows: sampleRows } = await pool.query<{ name: string; sample: string | null }>(
+                `SELECT name, "postTemplate" AS sample FROM "Organization" WHERE id = $1 AND status = 'PENDING_APPROVAL'`,
+                [orgId]
+            );
+            if (!sampleRows[0]) {
+                await ctx.answerCallbackQuery({ text: 'Already handled.' });
+                return ctx.editMessageText('This business was already handled.');
+            }
+
+            pendingTemplates.set(ctx.from!.id, { orgId, expiresAt: Date.now() + TEMPLATE_WINDOW_MS });
+            await ctx.answerCallbackQuery({ text: 'Send the template next.' });
+            return ctx.reply(
+                `Build the template for ${sampleRows[0].name}.\n\n` +
+                `Owner's sample:\n${sampleRows[0].sample ?? '(none)'}\n\n` +
+                `Copy it and replace each value with its placeholder, for example {SUB_CITY}, {GRADES}, {MONTHLY_SALARY}, {CONTACT}. ` +
+                `Send the finished template here to approve the business. Send /cancel to stop.`
+            );
+        }),
+    );
+
+    bot.callbackQuery(
+        /^signup:approve-legacy:(.+)$/,
+        adminCallback(async (ctx) => {
+            const orgId = (ctx.match as RegExpMatchArray)[1];
+
             const rows = await withTransaction(async (client) => {
                 const { rows: updated } = await client.query<{
                     name: string; telegramUsername: string; telegramUserId: string | null; auditRef: string;
@@ -817,6 +864,40 @@ export function registerSignupHandlers(bot: Bot) {
     bot.on('message:text', async (ctx, next) => {
         const text = ctx.message.text.trim();
 
+        // Admin: the template that approves a business.
+        const pending = pendingTemplates.get(ctx.from.id);
+        if (pending && ctx.from.id === ADMIN_TELEGRAM_ID) {
+            if (text === '/cancel') {
+                pendingTemplates.delete(ctx.from.id);
+                return ctx.reply('Approval cancelled. The business is still waiting.');
+            }
+            if (Date.now() > pending.expiresAt) {
+                pendingTemplates.delete(ctx.from.id);
+                return ctx.reply('That approval expired. Tap Approve again.');
+            }
+            const problems = validateOfferTemplate(text);
+            if (problems.length) {
+                return ctx.reply(`These placeholders are not supported: ${problems.map((p) => `{${p}}`).join(', ')}. Fix them and send again.`);
+            }
+            const { rows } = await pool.query<{ name: string; telegramUserId: string | null }>(
+                `UPDATE "Organization" SET status = 'ACTIVE', "postTemplate" = $2
+                 WHERE id = $1 AND status = 'PENDING_APPROVAL'
+                 RETURNING name, "telegramUserId"::text AS "telegramUserId"`,
+                [pending.orgId, text]
+            );
+            pendingTemplates.delete(ctx.from.id);
+            if (!rows[0]) return ctx.reply('This business was already handled.');
+            if (rows[0].telegramUserId) {
+                await ctx.api.sendMessage(
+                    Number(rows[0].telegramUserId),
+                    'Your business is approved. Welcome to NextTutor!\n\n' +
+                    'Your offers will use the template NextTutor set up with you. ' +
+                    'Send /new to create your first offer, or use the app.'
+                ).catch((err) => console.error('Could not tell the business it was approved:', err));
+            }
+            return ctx.reply(`Approved: ${rows[0].name} with its template.`);
+        }
+
         if (text.startsWith('/')) {
             return next();
         }
@@ -893,6 +974,15 @@ export function registerSignupHandlers(bot: Bot) {
                 await advance(telegramId);
 
             return ctx.reply(promptFor(stage, updated));
+        }
+
+        if (s.step === 'SAMPLE') {
+            if (text.length < 20 || text.length > 3000) {
+                return ctx.reply('Please send the full sample offer, between 20 and 3000 characters.');
+            }
+            await updateSignup(telegramId, { sampleOffer: text });
+            const chats = await getChats(telegramId);
+            return finishSignup(ctx, { ...s, sampleOffer: text }, chats, null);
         }
 
         if (s.step === 'ADD_BOT') {
