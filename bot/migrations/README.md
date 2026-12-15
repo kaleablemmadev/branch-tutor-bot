@@ -21,3 +21,11 @@ psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f bot/migrations/20261215_saved_offers.
 ```
 
 The migration creates the `SavedOffer` join table with cascading foreign keys to tutor subscribers and tutoring offers. It is safe to run more than once.
+
+For tutor saved searches in the web app, apply `20261215_tutor_saved_searches.sql` to the shared PostgreSQL database:
+
+```bash
+psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f bot/migrations/20261215_tutor_saved_searches.sql
+```
+
+The migration creates the per-tutor saved-search table and index. It is safe to run more than once.
