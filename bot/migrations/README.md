@@ -37,3 +37,11 @@ psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f bot/migrations/20261215_business_appl
 ```
 
 This adds a separate `pipelineStage` column (NEW, REVIEWING, SHORTLISTED, ACCEPTED, REJECTED) and index. Existing bot-facing application `status` values remain unchanged; current accepted/rejected applications are backfilled.
+
+For external tutor application links, apply `20261215_external_tutor_invites.sql` to the shared PostgreSQL database:
+
+```bash
+psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f bot/migrations/20261215_external_tutor_invites.sql
+```
+
+Invitation URLs contain cryptographically random tokens; only SHA-256 token hashes are stored. Each invite permits one application, expires after the period chosen by the app, and can be revoked.
