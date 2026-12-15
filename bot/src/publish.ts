@@ -1,5 +1,6 @@
 import { Bot } from 'grammy';
 import { pool } from './db.js';
+import { offerInEarlyWindow } from '../../shared/rules/early-access.js';
 import { sendOfferAlerts, type AlertOffer } from './alerts.js';
 
 // Sends alerts for every open offer that hasn't been alerted yet.
@@ -9,7 +10,7 @@ export async function sendPendingAlerts(bot: Bot): Promise<void> {
 
         SELECT t.id, t.title, t.subject, t.subjects, t."gradeLevels", t."subCity", t."locationDetail",
                t."sessionsPerWeek", t."sessionHours", t."salaryUnit", t."salaryAmountEtb",
-               t."monthlySalaryEtb", t."preferredTutorGender", t.requirements, t.status, t."seferId",
+               t."monthlySalaryEtb", t."preferredTutorGender", t.requirements, t.status, t."seferId", ${offerInEarlyWindow('t')} AS "inEarlyWindow",
                COALESCE(t."postTemplate", o."postTemplate") AS "postTemplate", o.name AS "agencyName",
                 COALESCE(t."contactUsername", o."telegramUsername") AS "agencyUsername"
                 FROM "TutoringOffer" t
@@ -21,6 +22,11 @@ export async function sendPendingAlerts(bot: Bot): Promise<void> {
 
     for (const offer of rows) {
         try {
+            // During early access, only early-access tutors get it. It is not marked alerted until the window ends.
+            if (offer.inEarlyWindow) {
+                await sendOfferAlerts(bot, offer, true);
+                continue;
+            }
             const sent = await sendOfferAlerts(bot, offer);
 
             // Mark as alerted even if nobody matched, so it's never re-sent.
@@ -40,7 +46,7 @@ export async function sendAlertsNow(bot: Bot, offerId: string): Promise<number> 
     const { rows } = await pool.query<AlertOffer>(`
         SELECT t.id, t.title, t.subject, t.subjects, t."gradeLevels", t."subCity", t."locationDetail",
                t."sessionsPerWeek", t."sessionHours", t."salaryUnit", t."salaryAmountEtb",
-               t."monthlySalaryEtb", t."preferredTutorGender", t.requirements, t.status, t."seferId",
+               t."monthlySalaryEtb", t."preferredTutorGender", t.requirements, t.status, t."seferId", ${offerInEarlyWindow('t')} AS "inEarlyWindow",
                COALESCE(t."postTemplate", o."postTemplate") AS "postTemplate", o.name AS "agencyName",
                COALESCE(t."contactUsername", o."telegramUsername") AS "agencyUsername"
         FROM "TutoringOffer" t
@@ -48,6 +54,7 @@ export async function sendAlertsNow(bot: Bot, offerId: string): Promise<number> 
         WHERE t.id = $1 AND t."alertedAt" IS NULL AND t.status = 'OPEN'
     `, [offerId]);
     if (!rows[0]) return 0;
+    if (rows[0].inEarlyWindow) return sendOfferAlerts(bot, rows[0], true);
     const sent = await sendOfferAlerts(bot, rows[0]);
     await pool.query(`UPDATE "TutoringOffer" SET "alertedAt" = now() WHERE id = $1`, [offerId]);
     return sent;

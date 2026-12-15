@@ -2,6 +2,7 @@
 
 import { Bot, InlineKeyboard, type Context } from 'grammy';
 import { pool } from './db.js';
+import { canSeeOfferSql } from '../../shared/rules/early-access.js';
 import { KNOWN_SUB_CITIES } from '../../shared/rules/nearby-areas.js';
 import type { SearchFilters } from '../../shared/rules/search.js';
 import { GRADES } from './curriculum.js';
@@ -186,6 +187,7 @@ export function registerSearchHandlers(bot: Bot) {
             FROM "TutoringOffer" t
             JOIN "Organization" o ON o.id = t."organizationId"
             WHERE t.status = 'OPEN'
+              AND ${canSeeOfferSql('t', '$4::bigint')}
               AND o.status IN ('ACTIVE', 'TRIAL')
               AND (cardinality($1::text[]) = 0 OR t."gradeLevels" && $1::text[])
               AND (cardinality($2::text[]) = 0 OR t."subCity" = ANY($2::text[]))

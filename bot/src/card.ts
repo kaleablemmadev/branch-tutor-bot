@@ -130,7 +130,7 @@ export function offerCardText(
         SALARY: payLine(o),
         GENDER: gender,
         REQUIREMENTS: o.requirements || 'None specified',
-        CONTACT: `@${o.agencyUsername}`,
+        CONTACT: o.agencyUsername ? `@${o.agencyUsername}` : 'Tap "I applied" to reach the agency',
         AGENCY_NAME: o.agencyName || 'Tutoring agency',
         TITLE: o.title,
         STATUS: status,

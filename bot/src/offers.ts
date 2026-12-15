@@ -2,6 +2,7 @@
 
 import { Bot, type Context } from 'grammy';
 import { pool } from './db.js';
+import { canSeeOfferSql } from '../../shared/rules/early-access.js';
 import { areasNear } from '../../shared/rules/nearby-areas.js';
 import { offerCardText, type CardOffer } from './card.js';
 
@@ -36,6 +37,8 @@ export async function findMatchingOffers(telegramId: number | string): Promise<O
           AND ($3::int IS NULL OR t."monthlySalaryEtb" >= $3::int)
           AND (t."preferredTutorGender" IS NULL OR t."preferredTutorGender" = 'ANY' OR t."preferredTutorGender" = $4::text)
           AND o.status IN ('ACTIVE', 'TRIAL')
+          -- Early access: new offers reach only tutors with an unused referral for their first 6 hours.
+          AND ${canSeeOfferSql('t', '$5::bigint')}
           -- Sefers the tutor marked "Too far" never show again, in the digest or "Show offers".
           AND NOT EXISTS (
             SELECT 1 FROM "SeferExclusion" x

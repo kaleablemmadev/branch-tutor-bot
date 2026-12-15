@@ -6,11 +6,13 @@ import { areasNear } from '../../shared/rules/nearby-areas.js';
 import { offerCardText, payLine, summaryLine, type CardOffer } from './card.js';
 import { applyKeyboard } from './apply.js';
 import { quietNowSql } from './reminders.js';
+import { tutorHasEarlyAccess } from '../../shared/rules/early-access.js';
 
 export type AlertOffer = CardOffer & {
     id: string;
     status: 'OPEN' | 'CLOSED';
     seferId?: string | null;
+    inEarlyWindow?: boolean;
 };
 
 type Subscriber = {
@@ -23,7 +25,7 @@ const DELIVERY_CONCURRENCY = 5;
 
 // Active subscribers who match this offer, haven't paused alerts, and haven't received it yet.
 // Keep filtering in SQL so Node.js only loads subscribers who can actually receive this alert.
-async function alertableSubscribers(offer: AlertOffer): Promise<Subscriber[]> {
+async function alertableSubscribers(offer: AlertOffer, earlyOnly: boolean): Promise<Subscriber[]> {
     const { rows } = await pool.query<Subscriber>(`
         SELECT s."telegramId"::text AS "telegramId"
         FROM "TelegramSubscriber" s
@@ -37,6 +39,8 @@ async function alertableSubscribers(offer: AlertOffer): Promise<Subscriber[]> {
             OR (s.status = 'PAUSED' AND s."pausedUntil" < now())
           )
           AND NOT ${quietNowSql('s')}
+          -- During early access, only tutors with an unused referral are alerted.
+          AND ($7::boolean = false OR ${tutorHasEarlyAccess('s."telegramId"')})
           AND NOT EXISTS (
             SELECT 1 FROM "NotificationPreference" p
             WHERE p."subscriberId" = s.id
@@ -61,17 +65,20 @@ async function alertableSubscribers(offer: AlertOffer): Promise<Subscriber[]> {
         offer.preferredTutorGender,
         offer.id,
         offer.seferId ?? null,
+        earlyOnly,
     ]);
     return rows;
 }
 
 // Sends the offer to every fully matching subscriber who hasn't had it yet.
 // Returns how many messages were sent.
-export async function sendOfferAlerts(bot: Bot, offer: AlertOffer): Promise<number> {
+export async function sendOfferAlerts(bot: Bot, offer: AlertOffer, earlyOnly = false): Promise<number> {
     if (offer.status !== 'OPEN') return 0;
 
-    const subscribers = await alertableSubscribers(offer);
-    const text = offerCardText(offer);
+    const subscribers = await alertableSubscribers(offer, earlyOnly);
+    // Early-access alerts never show the agency contact; tutors use the Apply button to reach the agency.
+    const card = offerCardText(earlyOnly ? { ...offer, agencyUsername: '' } : offer);
+    const text = earlyOnly ? `Early access offer (first 6 hours)\n\n${card}` : card;
     let nextIndex = 0;
     let sent = 0;
 

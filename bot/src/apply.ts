@@ -4,6 +4,7 @@
 
 import { Bot, InlineKeyboard } from 'grammy';
 import { pool } from './db.js';
+import { canSeeOfferSql } from '../../shared/rules/early-access.js';
 
 export const APPLY_PREFIX = 'apply:';
 const RESPONSE_PREFIX = 'resp:';
@@ -61,6 +62,7 @@ export function registerApplyHandlers(bot: Bot) {
              SELECT s.id, t.id
              FROM "TelegramSubscriber" s
              JOIN "TutoringOffer" t ON t.id = $2 AND t.status = 'OPEN'
+               AND ${canSeeOfferSql('t', '$1::bigint')}
              WHERE s."telegramId" = $1
              ON CONFLICT DO NOTHING
              RETURNING 1`,
