@@ -44,6 +44,7 @@ import { registerAppLoginHandlers } from './app-login.js';
 import { sendSavedSearchAlerts } from './saved-search-alerts.js';
 import { runJob } from './job-runner.js';
 import { drainOutbox } from './outbox.js';
+import { registerSupportHandlers } from './support.js';
 
 const token = process.env.TELEGRAM_BOT_TOKEN;
 const publicUrl = process.env.PUBLIC_URL;             // e.g. https://nextdemoz-bot.onrender.com
@@ -156,6 +157,7 @@ registerRoleHandlers(bot, startTutorOnboarding);
 registerMenuHandlers(bot);
 registerRoutingHandlers(bot);
 registerLeaveHandlers(bot);
+registerSupportHandlers(bot);
 registerGenderSettingsHandlers(bot);
 
 bot.catch(async (err) => {
