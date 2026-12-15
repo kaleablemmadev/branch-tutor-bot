@@ -29,3 +29,11 @@ psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f bot/migrations/20261215_tutor_saved_s
 ```
 
 The migration creates the per-tutor saved-search table and index. It is safe to run more than once.
+
+For the business applicant pipeline in the web app, apply `20261215_business_applicant_pipeline.sql` to the shared PostgreSQL database:
+
+```bash
+psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f bot/migrations/20261215_business_applicant_pipeline.sql
+```
+
+This adds a separate `pipelineStage` column (NEW, REVIEWING, SHORTLISTED, ACCEPTED, REJECTED) and index. Existing bot-facing application `status` values remain unchanged; current accepted/rejected applications are backfilled.
