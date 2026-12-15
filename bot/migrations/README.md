@@ -13,3 +13,11 @@ psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f bot/migrations/20261117_account_audit
 Apply this migration **before deploying the bot code that reads or writes `auditRef` and `AuditEvent`**. The bot does not run schema migrations automatically at startup.
 
 The migration adds opaque account references to the Telegram bot's parent, tutor-subscriber, and agency tables; creates an append-only audit table; and adds indexes. It does not alter the application website's separate `User` accounts.
+
+For tutor saved offers, apply `20261216_saved_offers.sql` to the shared PostgreSQL database before deploying the web-app feature:
+
+```bash
+psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f bot/migrations/20261216_saved_offers.sql
+```
+
+The migration creates the `SavedOffer` join table with cascading foreign keys to tutor subscribers and tutoring offers. It is safe to run more than once.
