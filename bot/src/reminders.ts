@@ -2,14 +2,14 @@
 // Two gentle, one-time reminders:
 //  - Owners: one reminder when an application has waited 3 days with no decision.
 //  - Quiet tutors: one nudge when a tutor hasn't applied in 7 days but new offers exist in their sub-city.
-// Both respect the tutor's quiet hours (Nairobi time).
+// Both respect the tutor's quiet hours (Ethiopia time).
 
 import { Bot } from 'grammy';
 import { pool } from './db.js';
 
-// True when the tutor's quiet window is active right now (Nairobi time). Alias is the subscriber table alias.
+// True when the tutor's quiet window is active right now (Ethiopia time). Alias is the subscriber table alias.
 export function quietNowSql(alias: string): string {
-    const h = `extract(hour from (now() AT TIME ZONE 'Africa/Nairobi'))`;
+    const h = `extract(hour from (now() AT TIME ZONE 'Africa/Addis_Ababa'))`;
     const from = `${alias}."quietFromHour"`;
     const to = `${alias}."quietToHour"`;
     return `(${from} IS NOT NULL AND ${to} IS NOT NULL AND ${from} <> ${to} AND (
@@ -103,8 +103,8 @@ export async function sendQuietEndLists(bot: Bot): Promise<void> {
         WHERE s.status = 'ACTIVE'
           AND s."quietToHour" IS NOT NULL AND s."quietFromHour" IS NOT NULL
           AND s."quietToHour" <> s."quietFromHour"
-          AND extract(hour from (now() AT TIME ZONE 'Africa/Nairobi')) = s."quietToHour"
-          AND extract(minute from (now() AT TIME ZONE 'Africa/Nairobi')) < 30
+          AND extract(hour from (now() AT TIME ZONE 'Africa/Addis_Ababa')) = s."quietToHour"
+          AND extract(minute from (now() AT TIME ZONE 'Africa/Addis_Ababa')) < 30
         LIMIT 200
     `);
 
