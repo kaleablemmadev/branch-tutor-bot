@@ -8,6 +8,7 @@ export default defineConfig({
             'test/subjects.test.ts',
             'test/agency-subjects.test.ts',
             'test/search.test.ts',
+            'test/outbox.test.ts',
         ],
         testTimeout: 5000,
     },
