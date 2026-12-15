@@ -45,3 +45,11 @@ psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f bot/migrations/20261215_external_tuto
 ```
 
 Invitation URLs contain cryptographically random tokens; only SHA-256 token hashes are stored. Each invite permits one application, expires after the period chosen by the app, and can be revoked.
+
+For owner-managed business team members, apply `20261215_organization_team_members.sql` to the shared PostgreSQL database:
+
+```bash
+psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f bot/migrations/20261215_organization_team_members.sql
+```
+
+Each member uses their own Telegram-linked account. Owners can assign only the supported permissions and revoke access without sharing their own login.
