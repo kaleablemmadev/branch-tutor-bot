@@ -92,3 +92,53 @@ export async function sendQuietTutorNudges(bot: Bot): Promise<void> {
         }
     }
 }
+
+// When a tutor's quiet hours end, tutors who chose a list get one summary of the offers they missed.
+// Runs only in the first 30 minutes after the quiet window ends, so it happens once per day.
+export async function sendQuietEndLists(bot: Bot): Promise<void> {
+    const { rows } = await pool.query<{ telegramId: string; firstName: string | null }>(`
+        SELECT s."telegramId"::text AS "telegramId", s."firstName"
+        FROM "TelegramSubscriber" s
+        JOIN "NotificationPreference" p ON p."subscriberId" = s.id AND p.category = 'OFFER_LIST' AND p.enabled = true
+        WHERE s.status = 'ACTIVE'
+          AND s."quietToHour" IS NOT NULL AND s."quietFromHour" IS NOT NULL
+          AND s."quietToHour" <> s."quietFromHour"
+          AND extract(hour from (now() AT TIME ZONE 'Africa/Nairobi')) = s."quietToHour"
+          AND extract(minute from (now() AT TIME ZONE 'Africa/Nairobi')) < 30
+        LIMIT 200
+    `);
+
+    for (const r of rows) {
+        try {
+            const { findMatchingOffers } = await import('./offers.js');
+            const matches = await findMatchingOffers(r.telegramId);
+            if (matches.length === 0) continue;
+
+            // Offers this tutor already received (alert or earlier list) are not repeated.
+            const { rows: seen } = await pool.query<{ offerId: string }>(
+                `SELECT d."offerId" FROM "OfferDelivery" d JOIN "TelegramSubscriber" s ON s.id = d."subscriberId"
+                 WHERE s."telegramId" = $1`,
+                [r.telegramId],
+            );
+            const seenIds = new Set(seen.map((x) => x.offerId));
+            const missed = matches.filter((m) => !seenIds.has(m.id)).slice(0, 10);
+            if (missed.length === 0) continue;
+
+            const lines = missed.map((m, i) => `${i + 1}. ${m.title} · ${m.subCity ?? ''} · ${m.agencyName}`);
+            const name = r.firstName ? ` ${r.firstName}` : '';
+            await bot.api.sendMessage(
+                Number(r.telegramId),
+                `Good morning${name}. While quiet hours were on, ${missed.length} offer${missed.length === 1 ? ' matched' : 's matched'} your profile:\n\n${lines.join('\n')}\n\nSend /search to see details and apply.`,
+            );
+            await pool.query(
+                `INSERT INTO "OfferDelivery" ("subscriberId", "offerId")
+                 SELECT s.id, x FROM "TelegramSubscriber" s, unnest($2::text[]) AS x
+                 WHERE s."telegramId" = $1
+                 ON CONFLICT DO NOTHING`,
+                [r.telegramId, missed.map((m) => m.id)],
+            );
+        } catch (err) {
+            console.error(`Quiet-end list failed for ${r.telegramId}:`, err);
+        }
+    }
+}
