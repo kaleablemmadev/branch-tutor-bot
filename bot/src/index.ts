@@ -30,6 +30,7 @@ import { registerGenderSettingsHandlers } from './gender-settings.js';
 import { registerRepostHandlers, startRepostScheduler } from './reposts.js';
 import { registerApplyHandlers } from './apply.js';
 import { registerApplicationDecisionHandlers, sendOwnerApplicationCards } from './applications.js';
+import { sendOwnerFollowUps, sendQuietTutorNudges } from './reminders.js';
 import { registerPlaceReviewHandlers } from './place-review.js';
 import { registerBroadcastHandlers } from './broadcast.js';
 import { registerTrialHandlers } from './trial.js';
@@ -191,6 +192,8 @@ if (processRole !== 'webhook') {
         try {
             await sendPendingAlerts(bot);
             await sendOwnerApplicationCards(bot);
+            await sendOwnerFollowUps(bot);
+            await sendQuietTutorNudges(bot);
             await sendOfferReports(bot);
         } catch (err) {
             console.error('Alert check failed:', err);

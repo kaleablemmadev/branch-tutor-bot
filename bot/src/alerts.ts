@@ -5,6 +5,7 @@ import { pool } from './db.js';
 import { areasNear } from '../../shared/rules/nearby-areas.js';
 import { offerCardText, payLine, summaryLine, type CardOffer } from './card.js';
 import { applyKeyboard } from './apply.js';
+import { quietNowSql } from './reminders.js';
 
 export type AlertOffer = CardOffer & {
     id: string;
@@ -35,6 +36,7 @@ async function alertableSubscribers(offer: AlertOffer): Promise<Subscriber[]> {
             s.status = 'ACTIVE'
             OR (s.status = 'PAUSED' AND s."pausedUntil" < now())
           )
+          AND NOT ${quietNowSql('s')}
           AND NOT EXISTS (
             SELECT 1 FROM "NotificationPreference" p
             WHERE p."subscriberId" = s.id
