@@ -43,6 +43,7 @@ import { registerSupplyHandlers } from './supply.js';
 import { registerAppLoginHandlers } from './app-login.js';
 import { sendSavedSearchAlerts } from './saved-search-alerts.js';
 import { runJob } from './job-runner.js';
+import { drainOutbox } from './outbox.js';
 
 const token = process.env.TELEGRAM_BOT_TOKEN;
 const publicUrl = process.env.PUBLIC_URL;             // e.g. https://nextdemoz-bot.onrender.com
@@ -212,6 +213,8 @@ if (processRole !== 'webhook') {
     startAdminSummary(bot);
     startParentRouter(bot);
     startRenewalReminders(bot);
+    // Web-app messages: send from the queue every 5 seconds, one job at a time.
+    setInterval(() => { void runJob('outbox', () => drainOutbox(bot.api)); }, 5_000);
 }
 
 // Telegram sends each message here. Only webhook/all roles accept updates.
