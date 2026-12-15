@@ -3,6 +3,7 @@
 import { Bot } from 'grammy';
 import { pool } from './db.js';
 import { ADMIN_USERNAME } from './admin.js';
+import { notifyParent } from './parent-notifications.js';
 
 const PAY_DAYS = 3;
 
@@ -39,7 +40,7 @@ export function registerPaymentHandlers(bot: Bot) {
         }
 
         // "/paid <id>": confirm payment and send the parent's contact to that agency only.
-        let rows: { agencyUserId: string | null; agencyName: string; contactHandle: string | null }[];
+        let rows: { agencyUserId: string | null; agencyName: string; contactHandle: string | null; parentId: string; requestId: string; gradeLevel: string; subCity: string }[];
         try {
             ({ rows } = await pool.query(
                 `UPDATE "Assignment" a SET status = 'PAID', "paidAt" = now()
@@ -50,7 +51,7 @@ export function registerPaymentHandlers(bot: Bot) {
                    AND o.id = a."organizationId"
                    AND r.id = a."requestId"
                  RETURNING o."telegramUserId"::text AS "agencyUserId",
-                           o.name AS "agencyName",
+                           o.name AS "agencyName", r."parentId", r.id AS "requestId", r."gradeLevel", r."subCity",
                            (SELECT p."contactHandle" FROM "Parent" p WHERE p.id = r."parentId") AS "contactHandle"`,
                 [id, PAY_DAYS]
             ));
@@ -65,6 +66,14 @@ export function registerPaymentHandlers(bot: Bot) {
         }
 
         const p = rows[0];
+        await notifyParent({
+            parentId: p.parentId,
+            category: 'PLACEMENT_UPDATES',
+            title: 'Payment confirmed',
+            message: 'Payment was confirmed for your ' + p.gradeLevel + ' request in ' + p.subCity + '.',
+            requestId: p.requestId,
+            sourceKey: 'assignment-paid:' + id,
+        });
         const contact = p.contactHandle ?? 'no contact on file';
 
         if (!p.agencyUserId) {

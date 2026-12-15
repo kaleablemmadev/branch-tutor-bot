@@ -3,6 +3,7 @@
 import { Bot } from 'grammy';
 import { pool } from './db.js';
 import { ADMIN_USERNAME } from './admin.js';
+import { notifyParent } from './parent-notifications.js';
 
 const OWNER_SHARE = 0.65;   // your share of the commission
 // The agency's share is the rest, so the two always add up to the commission.
@@ -37,7 +38,7 @@ export function registerPlacementHandlers(bot: Bot) {
         const ownerShare = Math.round(commission * OWNER_SHARE);
         const agencyShare = commission - ownerShare;
 
-        let rows: { agencyUserId: string | null; agencyName: string }[];
+        let rows: { agencyUserId: string | null; agencyName: string; parentId: string; requestId: string; gradeLevel: string; subCity: string }[];
         try {
             ({ rows } = await pool.query(
                 `UPDATE "Assignment" a
@@ -48,11 +49,13 @@ export function registerPlacementHandlers(bot: Bot) {
                      "commissionEtb" = $4,
                      "ownerShareEtb" = $5,
                      "agencyShareEtb" = $6
-                 FROM "Organization" o
+                 FROM "Organization" o, "ParentRequest" r
                  WHERE a.id = $1
                    AND a.status = 'PAID'
                    AND o.id = a."organizationId"
-                 RETURNING o."telegramUserId"::text AS "agencyUserId", o.name AS "agencyName"`,
+                   AND r.id = a."requestId"
+                 RETURNING o."telegramUserId"::text AS "agencyUserId", o.name AS "agencyName",
+                           r."parentId", r.id AS "requestId", r."gradeLevel", r."subCity"`,
                 [id, salary, pct, commission, ownerShare, agencyShare]
             ));
         } catch {
@@ -66,6 +69,14 @@ export function registerPlacementHandlers(bot: Bot) {
         }
 
         const a = rows[0];
+        await notifyParent({
+            parentId: a.parentId,
+            category: 'PLACEMENT_UPDATES',
+            title: 'Tutor placement recorded',
+            message: 'A tutor placement was recorded for your ' + a.gradeLevel + ' request in ' + a.subCity + '.',
+            requestId: a.requestId,
+            sourceKey: 'assignment-placed:' + id,
+        });
         const fmt = (n: number) => `${n.toLocaleString()} ETB`;
 
         await ctx.reply(
