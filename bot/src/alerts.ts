@@ -78,7 +78,11 @@ export async function sendOfferAlerts(bot: Bot, offer: AlertOffer, earlyOnly = f
     const subscribers = await alertableSubscribers(offer, earlyOnly);
     // Early-access alerts never show the agency contact; tutors use the Apply button to reach the agency.
     const card = offerCardText(earlyOnly ? { ...offer, agencyUsername: '' } : offer);
-    const text = earlyOnly ? `Early access offer (first 6 hours)\n\n${card}` : card;
+    const where = offer.subCity ? ` in ${offer.subCity}` : '';
+    const header = earlyOnly
+        ? `Early access (first 6 hours): new offer${where}`
+        : `New offer${where}`;
+    const text = `${header}\n\n${card}`;
     let nextIndex = 0;
     let sent = 0;
 
