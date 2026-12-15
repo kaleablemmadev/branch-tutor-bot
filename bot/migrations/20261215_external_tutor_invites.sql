@@ -31,3 +31,7 @@ CREATE TABLE IF NOT EXISTS "ExternalTutorApplication" (
 );
 CREATE INDEX IF NOT EXISTS "ExternalTutorApplication_offerId_pipelineStage_idx"
   ON "ExternalTutorApplication" ("offerId", "pipelineStage", "createdAt" DESC);
+
+-- Prevent the same normalized phone number applying more than once to one offer.
+CREATE UNIQUE INDEX IF NOT EXISTS "ExternalTutorApplication_offerId_phone_normalized_key"
+  ON "ExternalTutorApplication" ("offerId", regexp_replace("phoneNumber", '[^0-9]', '', 'g'));
