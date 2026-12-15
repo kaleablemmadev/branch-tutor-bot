@@ -53,3 +53,11 @@ psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f bot/migrations/20261215_organization_
 ```
 
 Each member uses their own Telegram-linked account. Owners can assign only the supported permissions and revoke access without sharing their own login.
+
+For the durable Telegram outbox, apply `20261216_outbound_message_outbox.sql` to the shared PostgreSQL database before enabling web-app outbox delivery or deploying the bot worker that drains it:
+
+```bash
+psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f bot/migrations/20261216_outbound_message_outbox.sql
+```
+
+The migration creates the `OutboundMessage` queue and its pending-work index. The web app inserts committed notifications into this table; the bot worker claims due rows with `FOR UPDATE SKIP LOCKED`, sends them, and retries transient failures with bounded backoff. The migration is additive and safe to rerun. The concurrent index statement must be run outside an explicit transaction.
