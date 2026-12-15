@@ -426,29 +426,41 @@ export function registerLeaveHandlers(bot: Bot) {
         adminCallback(async (ctx) => {
             const requestId = ctx.match![1];
 
-            const { rows } = await pool.query(
-                `UPDATE "LeaveRequest" SET status = 'REJECTED', "decidedAt" = now()
-                 WHERE id = $1 AND status = 'PENDING'
-                     RETURNING "organizationId"`,
-                [requestId]
-            );
-            if (rows.length === 0) {
+            const decision = await withTransaction(async (client) => {
+                const { rows } = await client.query(
+                    `UPDATE "LeaveRequest" r
+                     SET status = 'REJECTED', "decidedAt" = now()
+                     FROM "Organization" o
+                     WHERE r.id = $1 AND r.status = 'PENDING' AND o.id = r."organizationId"
+                     RETURNING r."organizationId", o."telegramUserId", o."auditRef"`,
+                    [requestId],
+                );
+                const request = rows[0];
+                if (!request) return null;
+
+                await recordAuditEvent(client, {
+                    actorRef: request.auditRef,
+                    actorType: 'AGENCY',
+                    action: 'LEAVE_REQUEST_REJECTED',
+                    entityType: 'ORGANIZATION',
+                    entityRef: request.organizationId,
+                    metadata: { decision: 'REJECTED' },
+                });
+                return request;
+            });
+            if (!decision) {
                 await ctx.answerCallbackQuery({ text: 'Already handled.' });
                 return ctx.editMessageText('This request was already handled.');
             }
 
-            const { rows: org } = await pool.query(
-                `SELECT "telegramUserId" FROM "Organization" WHERE id = $1`,
-                [rows[0].organizationId]
-            );
-            if (org[0]?.telegramUserId) {
+            if (decision.telegramUserId) {
                 try {
                     await ctx.api.sendMessage(
-                        Number(org[0].telegramUserId),
+                        Number(decision.telegramUserId),
                         'Your leave request was not approved yet. Please contact NextTutor so we can settle your account.'
                     );
                 } catch (err) {
-                    console.error('Could not tell the agency its request was rejected:', err);
+                    console.error('Leave rejection was saved, but its Telegram notification failed:', err);
                 }
             }
 
