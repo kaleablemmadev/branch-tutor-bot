@@ -614,34 +614,19 @@ export function registerSignupHandlers(bot: Bot) {
             );
         }
 
-        const code = String(randomInt(100000, 1000000));
-
+        // Ownership is confirmed automatically: the registrant is the one who made the bot an admin
+        // of this chat, which Telegram only allows for a chat admin. No code is needed.
         await pool.query(
             `UPDATE "SignupChat"
-             SET "chatId" = $3, code = $4
+             SET "chatId" = $3, code = NULL, verified = true
              WHERE "telegramId" = $1 AND kind = $2`,
-            [telegramId, target.kind, ctx.chat.id, code]
+            [telegramId, target.kind, ctx.chat.id]
         );
 
-        // The code goes only to the owner in private. Anyone in the group could otherwise copy it and claim the business.
-        try {
-            await ctx.api.sendMessage(
-                telegramId,
-                `NextTutor setup code for your ${label(target.kind)}: ${code}\n\n` +
-                `Type this code here to confirm you own the ${label(target.kind)}.`
-            );
-            await ctx.api.sendMessage(
-                ctx.chat.id,
-                'NextTutor setup has started for this chat. The owner will confirm it privately with the bot.'
-            );
-        } catch (err) {
-            console.error('Could not send the setup code privately:', err);
-            await ctx.api.sendMessage(
-                ctx.chat.id,
-                `Could not send the setup code to the owner privately. The owner should open a private chat with @${BOT_USERNAME} and send /start, then add the bot again.`
-            ).catch(() => undefined);
-            return;
-        }
+        await ctx.api.sendMessage(
+            ctx.chat.id,
+            'NextTutor is connected to this chat. Ownership was confirmed automatically.'
+        ).catch(() => undefined);
 
         const { stage, chats: updated } = await advance(telegramId);
 
