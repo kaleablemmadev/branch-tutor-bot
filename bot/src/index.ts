@@ -42,6 +42,7 @@ import { registerParentStatusHandlers } from './parent-status.js';
 import { registerSupplyHandlers } from './supply.js';
 import { registerAppLoginHandlers } from './app-login.js';
 import { sendSavedSearchAlerts } from './saved-search-alerts.js';
+import { runJob } from './job-runner.js';
 
 const token = process.env.TELEGRAM_BOT_TOKEN;
 const publicUrl = process.env.PUBLIC_URL;             // e.g. https://nextdemoz-bot.onrender.com
@@ -191,15 +192,14 @@ if (processRole !== 'webhook') {
         if (checking) return;
         checking = true;
         try {
-            await sendPendingAlerts(bot);
-            await sendOwnerApplicationCards(bot);
-            await sendOwnerFollowUps(bot);
-            await sendQuietTutorNudges(bot);
-            await sendQuietEndLists(bot);
-            await sendOfferReports(bot);
-            await sendSavedSearchAlerts(bot);
-        } catch (err) {
-            console.error('Alert check failed:', err);
+            // Each job is isolated: one failing job is logged and does not skip the others.
+            await runJob('pending-alerts', () => sendPendingAlerts(bot));
+            await runJob('owner-application-cards', () => sendOwnerApplicationCards(bot));
+            await runJob('owner-follow-ups', () => sendOwnerFollowUps(bot));
+            await runJob('quiet-tutor-nudges', () => sendQuietTutorNudges(bot));
+            await runJob('quiet-end-lists', () => sendQuietEndLists(bot));
+            await runJob('offer-reports', () => sendOfferReports(bot));
+            await runJob('saved-search-alerts', () => sendSavedSearchAlerts(bot));
         } finally {
             checking = false;
         }
