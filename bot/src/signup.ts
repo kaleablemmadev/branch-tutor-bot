@@ -879,23 +879,36 @@ export function registerSignupHandlers(bot: Bot) {
             if (problems.length) {
                 return ctx.reply(`These placeholders are not supported: ${problems.map((p) => `{${p}}`).join(', ')}. Fix them and send again.`);
             }
-            const { rows } = await pool.query<{ name: string; telegramUserId: string | null }>(
-                `UPDATE "Organization" SET status = 'ACTIVE', "postTemplate" = $2
-                 WHERE id = $1 AND status = 'PENDING_APPROVAL'
-                 RETURNING name, "telegramUserId"::text AS "telegramUserId"`,
-                [pending.orgId, text]
-            );
+            const approved = await withTransaction(async (client) => {
+                const { rows } = await client.query<{ name: string; telegramUserId: string | null; auditRef: string }>(
+                    `UPDATE "Organization" SET status = 'ACTIVE', "postTemplate" = $2
+                     WHERE id = $1 AND status = 'PENDING_APPROVAL'
+                     RETURNING name, "telegramUserId"::text AS "telegramUserId", "auditRef"`,
+                    [pending.orgId, text],
+                );
+                const business = rows[0];
+                if (!business) return null;
+                await recordAuditEvent(client, {
+                    actorRef: business.auditRef,
+                    actorType: 'AGENCY',
+                    action: 'REGISTRATION_APPROVED',
+                    entityType: 'ORGANIZATION',
+                    entityRef: pending.orgId,
+                    metadata: { approvedVia: 'telegram', templateConfigured: true },
+                });
+                return business;
+            });
             pendingTemplates.delete(ctx.from.id);
-            if (!rows[0]) return ctx.reply('This business was already handled.');
-            if (rows[0].telegramUserId) {
+            if (!approved) return ctx.reply('This business was already handled.');
+            if (approved.telegramUserId) {
                 await ctx.api.sendMessage(
-                    Number(rows[0].telegramUserId),
-                    'Your business is approved. Welcome to NextTutor!\n\n' +
+                    Number(approved.telegramUserId),
+                    'Your business is approved. Welcome to NextTutor!\\n\\n' +
                     'Your offers will use the template NextTutor set up with you. ' +
                     'Send /new to create your first offer, or use the app.'
-                ).catch((err) => console.error('Could not tell the business it was approved:', err));
+                ).catch((err) => console.error('Approval was saved, but the Telegram notification failed:', err));
             }
-            return ctx.reply(`Approved: ${rows[0].name} with its template.`);
+            return ctx.reply(`Approved: ${approved.name} with its template.`);
         }
 
         if (text.startsWith('/')) {
