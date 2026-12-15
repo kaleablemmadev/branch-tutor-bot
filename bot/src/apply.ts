@@ -13,10 +13,16 @@ const RESPONSE_CODES: Record<string, ResponseKind> = { far: 'TOO_FAR', pay: 'LOW
 
 // The buttons tutors see under each offer alert.
 export function applyKeyboard(offerId: string): InlineKeyboard {
-    return new InlineKeyboard()
+    const kb = new InlineKeyboard()
         .text('I applied', `${APPLY_PREFIX}${offerId}`)
         .row()
         .text('Too far', `${RESPONSE_PREFIX}far:${offerId}`);
+    // Deep link into the web app's offer page, when APP_URL is configured on the bot host.
+    const appUrl = process.env.APP_URL?.replace(/\/$/, '');
+    if (appUrl && /^https:\/\//.test(appUrl)) {
+        kb.row().url('Open in app', `${appUrl}/tutor/offers/${encodeURIComponent(offerId)}`);
+    }
+    return kb;
 }
 
 // Number of tutors who have tapped "I applied" for an offer.
