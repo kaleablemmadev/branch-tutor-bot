@@ -10,30 +10,38 @@ CREATE TABLE IF NOT EXISTS "ParentChild" (
 ALTER TABLE "ParentRequest"
   ADD COLUMN IF NOT EXISTS "childId" text;
 
--- Give every existing request a child profile. Requests with the same parent and
--- non-empty childName share a profile; unnamed requests remain separate.
-CREATE TEMP TABLE parent_child_backfill ON COMMIT DROP AS
-SELECT r.id AS "requestId", r."parentId",
-       first_value(gen_random_uuid()) OVER (
-         PARTITION BY r."parentId",
-           CASE WHEN NULLIF(btrim(r."childName"), '') IS NULL
-                THEN 'request:' || r.id
-                ELSE 'name:' || lower(btrim(r."childName")) END
-         ORDER BY r.id
-       )::text AS "childId",
-       COALESCE(NULLIF(btrim(r."childName"), ''), 'Child') AS name
-FROM "ParentRequest" r
-WHERE r."parentId" IS NOT NULL AND r."childId" IS NULL;
-
+-- Existing requests with the same parent and child name share one profile.
 INSERT INTO "ParentChild" (id, "parentId", name)
-SELECT DISTINCT ON ("childId") "childId", "parentId", name
-FROM parent_child_backfill
-ORDER BY "childId";
+SELECT gen_random_uuid()::text, r."parentId", min(btrim(r."childName"))
+FROM "ParentRequest" r
+WHERE r."parentId" IS NOT NULL
+  AND NULLIF(btrim(r."childName"), '') IS NOT NULL
+  AND r."childId" IS NULL
+GROUP BY r."parentId", lower(btrim(r."childName"))
+ON CONFLICT (id) DO NOTHING;
 
 UPDATE "ParentRequest" r
-SET "childId" = b."childId"
-FROM parent_child_backfill b
-WHERE r.id = b."requestId";
+SET "childId" = c.id
+FROM "ParentChild" c
+WHERE r."parentId" = c."parentId"
+  AND lower(btrim(r."childName")) = lower(btrim(c.name))
+  AND NULLIF(btrim(r."childName"), '') IS NOT NULL
+  AND r."childId" IS NULL;
+
+-- Requests without a name each receive a separate profile, preserving separation.
+INSERT INTO "ParentChild" (id, "parentId", name)
+SELECT 'legacy-' || r.id, r."parentId", 'Child'
+FROM "ParentRequest" r
+WHERE r."parentId" IS NOT NULL
+  AND NULLIF(btrim(r."childName"), '') IS NULL
+  AND r."childId" IS NULL
+ON CONFLICT (id) DO NOTHING;
+
+UPDATE "ParentRequest" r
+SET "childId" = 'legacy-' || r.id
+WHERE r."parentId" IS NOT NULL
+  AND NULLIF(btrim(r."childName"), '') IS NULL
+  AND r."childId" IS NULL;
 
 DO $$
 BEGIN
