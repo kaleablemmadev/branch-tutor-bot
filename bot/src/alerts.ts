@@ -29,7 +29,14 @@ async function alertableSubscribers(offer: AlertOffer, earlyOnly: boolean): Prom
     const { rows } = await pool.query<Subscriber>(`
         SELECT s."telegramId"::text AS "telegramId"
         FROM "TelegramSubscriber" s
-        WHERE s."subCity" = ANY($1::text[])
+        WHERE (
+            ($6::text IS NULL AND s."subCity" = ANY($1::text[]))
+            OR s."seferId" = $6::text
+            OR EXISTS (
+                SELECT 1 FROM "SeferNeighbour" n
+                WHERE n."seferId" = s."seferId" AND n."neighbourId" = $6::text
+            )
+          )
           AND cardinality($2::text[]) > 0
           AND s.grades @> $2::text[]
           AND (s."minSalaryEtb" IS NULL OR s."minSalaryEtb" <= $3)
