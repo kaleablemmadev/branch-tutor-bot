@@ -283,8 +283,9 @@ export function registerLeaveHandlers(bot: Bot) {
 
             // Read the post IDs now; the posts are deleted only after the approval is committed.
             const { rows: offers } = await pool.query<PostRefs & { id: string; status: string }>(
-                `SELECT id, status, "groupChatId", "groupMessageId", "channelChatId", "channelMessageId"
-                 FROM "TutoringOffer" WHERE "organizationId" = $1`,
+                `SELECT t.id, t.status, o."groupChatId", t."groupMessageId", o."channelChatId", t."channelMessageId"
+                 FROM "TutoringOffer" t JOIN "Organization" o ON o.id = t."organizationId"
+                 WHERE t."organizationId" = $1`,
                 [req.organizationId]
             );
             const openOfferCount = offers.filter((offer) => offer.status === 'OPEN').length;
