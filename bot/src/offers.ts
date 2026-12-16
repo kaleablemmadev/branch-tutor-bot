@@ -16,7 +16,7 @@ export type OpenOffer = CardOffer & {
 // Apply the matching rules in PostgreSQL so the bot does not download every open offer.
 export async function findMatchingOffers(telegramId: number | string): Promise<OpenOffer[]> {
     const me = await pool.query(
-        `SELECT "subCity", grades, "minSalaryEtb", gender FROM "TelegramSubscriber" WHERE "telegramId" = $1`,
+        `SELECT "subCity", grades, "minSalaryEtb", gender, "seferId" FROM "TelegramSubscriber" WHERE "telegramId" = $1`,
         [telegramId]
     );
     const tutor = me.rows[0];
@@ -31,7 +31,14 @@ export async function findMatchingOffers(telegramId: number | string): Promise<O
         FROM "TutoringOffer" t
                  JOIN "Organization" o ON o.id = t."organizationId"
         WHERE t.status = 'OPEN'
-          AND t."subCity" = ANY($1::text[])
+          AND (
+            ($6::text IS NULL AND t."subCity" = ANY($1::text[]))
+            OR t."seferId" = $6::text
+            OR EXISTS (
+              SELECT 1 FROM "SeferNeighbour" n
+              WHERE n."seferId" = $6::text AND n."neighbourId" = t."seferId"
+            )
+          )
           AND cardinality(t."gradeLevels") > 0
           AND t."gradeLevels" <@ $2::text[]
           AND ($3::int IS NULL OR t."monthlySalaryEtb" >= $3::int)
@@ -47,13 +54,19 @@ export async function findMatchingOffers(telegramId: number | string): Promise<O
               AND x."seferId" = t."seferId"
               AND x.kind = 'TOO_FAR'
           )
-        ORDER BY t."postedAt" DESC
+        ORDER BY
+          CASE WHEN $6::text IS NOT NULL AND t."seferId" = $6::text THEN 2
+               WHEN $6::text IS NOT NULL AND EXISTS (
+                 SELECT 1 FROM "SeferNeighbour" n WHERE n."seferId" = $6::text AND n."neighbourId" = t."seferId"
+               ) THEN 1 ELSE 0 END DESC,
+          t."postedAt" DESC
     `, [
         areasNear(tutor.subCity),
         tutor.grades ?? [],
         tutor.minSalaryEtb,
         tutor.gender,
         Number(telegramId),
+        tutor.seferId ?? null,
     ]);
 
     return rows;
