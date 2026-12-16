@@ -684,69 +684,6 @@ export function registerSignupHandlers(bot: Bot) {
         }),
     );
 
-    bot.callbackQuery(
-        /^signup:approve-legacy:(.+)$/,
-        adminCallback(async (ctx) => {
-            const orgId = (ctx.match as RegExpMatchArray)[1];
-
-            const rows = await withTransaction(async (client) => {
-                const { rows: updated } = await client.query<{
-                    name: string; telegramUsername: string; telegramUserId: string | null; auditRef: string;
-                }>(
-                    `UPDATE "Organization"
-                     SET status = 'ACTIVE'
-                     WHERE id = $1 AND status = 'PENDING_APPROVAL'
-                     RETURNING name, "telegramUsername", "telegramUserId", "auditRef"`,
-                    [orgId],
-                );
-                if (updated[0]) {
-                    await recordAuditEvent(client, {
-                        actorRef: updated[0].auditRef,
-                        actorType: 'AGENCY',
-                        action: 'ACCOUNT_APPROVED',
-                        entityType: 'ORGANIZATION',
-                        entityRef: orgId,
-                    });
-                }
-                return updated;
-            });
-
-            if (rows.length === 0) {
-                await ctx.answerCallbackQuery({
-                    text: 'Already handled.',
-                });
-
-                return ctx.editMessageText(
-                    'This business was already handled.'
-                );
-            }
-
-            const business = rows[0];
-
-            if (business.telegramUserId) {
-                try {
-                    await ctx.api.sendMessage(
-                        Number(business.telegramUserId),
-                        'Your business is approved. Welcome to NextTutor!\n\n' +
-                        'Send /new to create your first offer.\n' +
-                        'Send /template to customize how your offers look.'
-                    );
-                } catch (err) {
-                    console.error(
-                        'Could not tell the business it was approved:',
-                        err
-                    );
-                }
-            }
-
-            await ctx.answerCallbackQuery({ text: 'Approved.' });
-
-            return ctx.editMessageText(
-                `Approved: ${business.name} (@${business.telegramUsername}).`
-            );
-        })
-    );
-
     // Admin rejects a business.
     bot.callbackQuery(
         /^signup:reject:(.+)$/,
