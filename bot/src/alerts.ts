@@ -17,6 +17,8 @@ export type AlertOffer = CardOffer & {
 
 type Subscriber = {
     telegramId: string;
+    // 1 = tutor's sefer is the offer's sefer; 2 = a sefer next to it; 3 = everyone else in the sub-city.
+    tier: 1 | 2 | 3;
 };
 
 // A small bounded fan-out improves delivery time without overwhelming Telegram
@@ -27,7 +29,13 @@ const DELIVERY_CONCURRENCY = 5;
 // Keep filtering in SQL so Node.js only loads subscribers who can actually receive this alert.
 async function alertableSubscribers(offer: AlertOffer, earlyOnly: boolean): Promise<Subscriber[]> {
     const { rows } = await pool.query<Subscriber>(`
-        SELECT s."telegramId"::text AS "telegramId"
+        SELECT s."telegramId"::text AS "telegramId",
+               CASE
+                 WHEN $6::text IS NULL THEN 3
+                 WHEN s."seferId" = $6::text THEN 1
+                 WHEN s."seferId" IN (SELECT n."neighbourId" FROM "SeferNeighbour" n WHERE n."seferId" = $6::text) THEN 2
+                 ELSE 3
+               END AS tier
         FROM "TelegramSubscriber" s
         WHERE (
             ($6::text IS NULL AND s."subCity" = ANY($1::text[]))
@@ -65,6 +73,8 @@ async function alertableSubscribers(offer: AlertOffer, earlyOnly: boolean): Prom
               AND x."seferId" = $6::text
               AND (x.kind = 'TOO_FAR' OR (x.kind = 'LOW_SALARY' AND $3 <= x."salaryBelowEtb"))
           )
+        -- Best candidates first: same sefer, then sefers next to it, then the rest of the sub-city.
+        ORDER BY tier, s.id
     `, [
         areasNear(offer.subCity),
         offer.gradeLevels,
@@ -89,7 +99,11 @@ export async function sendOfferAlerts(bot: Bot, offer: AlertOffer, earlyOnly = f
     const header = earlyOnly
         ? `Early access (first 6 hours): new offer${where}`
         : `New offer${where}`;
-    const text = `${header}\n\n${card}`;
+    // Tutors whose sefer is the offer's sefer or a neighbour get a short line saying why it's for them.
+    const textFor = (tier: Subscriber['tier']) => {
+        const why = tier === 1 ? 'From your sefer.\n' : tier === 2 ? 'From a sefer next to yours.\n' : '';
+        return `${header}\n${why}\n${card}`;
+    };
     let nextIndex = 0;
     let sent = 0;
 
@@ -100,7 +114,7 @@ export async function sendOfferAlerts(bot: Bot, offer: AlertOffer, earlyOnly = f
             const sub = subscribers[index];
 
             try {
-                await bot.api.sendMessage(sub.telegramId, text, { reply_markup: applyKeyboard(offer.id) });
+                await bot.api.sendMessage(sub.telegramId, textFor(sub.tier), { reply_markup: applyKeyboard(offer.id) });
             } catch (err) {
                 // Usually means the tutor blocked the bot. Skip them and carry on.
                 console.error(`Could not message ${sub.telegramId}:`, err);
